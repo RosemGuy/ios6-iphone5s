@@ -21,9 +21,13 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 | Boot from flash, tethered | works |
 | Display | works, correct colours at 640x1136 |
 | 32-bit programs with 4K pages | works |
-| Audio, location | not ported |
-| GPU acceleration | none, software rendering |
-| Everything else (Wi-Fi, cellular, camera, sensors, Touch ID) | not tested |
+| Audio | works |
+| Wi-Fi | chip starts, finds networks on 2.4 and 5 GHz; joining not tested |
+| Bluetooth | chip starts, service is stable; pairing not tested |
+| Touch | works; dying after a screen lock is fixed, long use not tested |
+| Location | not ported |
+| GPU acceleration | in progress, software rendering for now |
+| Everything else (cellular, camera, sensors, Touch ID) | not tested |
 
 ## What the 5s needed
 

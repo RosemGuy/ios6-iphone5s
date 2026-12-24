@@ -46,7 +46,27 @@ with open(S(DSC), "r+b") as f:
         if cur == b"N69\0": f.seek(off); f.write(b"N51\0"); print("board id patched:", what)
         else: warn.append(f"{what}: unexpected bytes {cur!r}, skipped")
 warn.append("locationd / VirtualAudio keep the N69 id (they need re-signing); affects location and audio routing only")
-p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="1", CA_ENABLE_OGL="0"); put(p, plistlib.dumps(d)); print("backboardd: software rendering")
+# Wi-Fi: the 5s chip uses the Legacy driver, whose protocol only Apple's own iOS 10 loader speaks. 64-bit programs need dyld64.
+import struct, subprocess, hashlib
+b = bytearray(open(T("usr/libexec/wifiFirmwareLoaderLegacy"), "rb").read()); q = 32
+for _ in range(struct.unpack_from("<I", b, 16)[0]):
+    c, n = struct.unpack_from("<II", b, q)
+    if c == 0xe: b[q+12:q+28] = b"/usr/lib/dyld64\0"
+    q += n
+LDID = os.path.join(os.environ.get("THEOS", os.path.expanduser("~/theos")), "toolchain/linux/iphone/bin/ldid"); WL = "usr/libexec/wifiFirmwareLoaderLegacy"
+put(WL, b, 0o755); ent = subprocess.run([LDID, "-e", T(WL)], capture_output=True, check=True).stdout
+open("work/device/wifi.ent", "wb").write(ent); subprocess.run([LDID, "-Swork/device/wifi.ent", S(WL)], check=True)
+p = f"{LD}/com.apple.wifiFirmwareLoader.plist"; d = plistlib.load(open(S(p), "rb")); d.update(ProgramArguments=["/" + WL], ThrottleInterval=10); put(p, plistlib.dumps(d))
+# Bluetooth: BCM43342A1 "Chardonnay" firmware out of iOS 10's BlueTool; script names are the device tree's product-id (N51AP).
+bt = open(T("usr/sbin/BlueTool"), "rb").read(); BD, ID = "private/etc/bluetool", "dcd1fcb1ee141995ffe4c593b7fdce9a30b5ab01"
+HCD = (("2393_Chardonnay_OS_MUR", 0xf082a, 68645, "55afbd4d5e42525b"), ("2394_Chardonnay_OS_TDK", 0x101450, 68642, "3124cbd3d66d4918"), ("2395_Chardonnay_OS_USI", 0x112073, 68642, "093f3ad67b1c2dc7"))
+for n, o, l, h in HCD:
+    x = bt[o:o+l]; assert hashlib.sha256(x).hexdigest().startswith(h), "not the 10.2.1 BlueTool"; put(f"{BD}/BCM43342A1_14.3.1090.{n}_20161108.hcd", x)
+sl = "bcm -s 0x01,0x00,0x00,0x01,0x01,0x00,0x01,0x00,0x00,0x00,0x00,0x01"
+put(f"{BD}/{ID}.boot.script", f"device -D\nwake on\npower off\nmsleep 100\npower on\nmsleep 100\nhci reset\nbcm -B\nmsleep 200\nbcm -w /etc/bluetool/BCM43342A1_14.3.1090.{HCD[0][0]}_20161108.hcd\nmsleep 200\ndevice -s 115200\nmsleep 200\nbcm -B\nmsleep 200\nhci reset\nbcm -A\nbcm -N\n{sl}\nmsleep 200\nquit\n".encode())
+put(f"{BD}/{ID}.init.script", b"quit\n"); put(f"{BD}/{ID}.deepsleep.script", f"device -D -S\nwake on\nhci reset\n{sl}\nwake off\nquit\n".encode())
+put("usr/lib/libA5sTouch.dylib", open("work/device/libA5sTouch.dylib", "rb").read(), 0o755); print("Wi-Fi loader, Bluetooth firmware, touch power fix")
+p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="1", CA_ENABLE_OGL="0", DYLD_INSERT_LIBRARIES="/usr/lib/libA5sTouch.dylib"); put(p, plistlib.dumps(d)); print("backboardd: software rendering")
 os.makedirs(S(OFF), exist_ok=True); own[OFF] = [0, 0, 0o755, stat.S_IFDIR]
 for x in ("com.skeuse.seploader", "com.skeuse.aoploader", "com.skeuse.mtlcd"):
     if os.path.exists(S(f"{LD}/{x}.plist")): os.rename(S(f"{LD}/{x}.plist"), S(f"{OFF}/{x}.plist")); own[f"{OFF}/{x}.plist"] = own.pop(f"{LD}/{x}.plist"); print("disabled:", x)

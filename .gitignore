@@ -6,6 +6,7 @@
 !/*.sh
 !/tools/
 !/ramdisk/
+!/device/
 !/probe/
 !/work/
 /work/*
