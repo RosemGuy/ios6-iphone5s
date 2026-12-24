@@ -53,6 +53,10 @@ for _ in range(struct.unpack_from("<I", b, 16)[0]):
     c, n = struct.unpack_from("<II", b, q)
     if c == 0xe: b[q+12:q+28] = b"/usr/lib/dyld64\0"
     q += n
+# The loader locks itself into iOS 10's sandbox, which here can refuse to open the firmware (Wi-Fi was then missing after some boots): both sandbox_init calls -> "mov w0, #0".
+sb = [i for i in range(0x4000, 0x6500, 4) if (w := struct.unpack_from("<I", b, i)[0]) >> 26 == 0x25 and i + (((w & 0x3ffffff) ^ 0x2000000) - 0x2000000) * 4 == 0x6950]
+assert sb == [0x5858, 0x58b8], "not the 10.2.1 wifiFirmwareLoaderLegacy"
+for i in sb: struct.pack_into("<I", b, i, 0x52800000)
 LDID = os.path.join(os.environ.get("THEOS", os.path.expanduser("~/theos")), "toolchain/linux/iphone/bin/ldid"); WL = "usr/libexec/wifiFirmwareLoaderLegacy"
 put(WL, b, 0o755); ent = subprocess.run([LDID, "-e", T(WL)], capture_output=True, check=True).stdout
 open("work/device/wifi.ent", "wb").write(ent); subprocess.run([LDID, "-Swork/device/wifi.ent", S(WL)], check=True)
@@ -67,10 +71,19 @@ put(f"{BD}/{ID}.boot.script", f"device -D\nwake on\npower off\nmsleep 100\npower
 put(f"{BD}/{ID}.init.script", b"quit\n"); put(f"{BD}/{ID}.deepsleep.script", f"device -D -S\nwake on\nhci reset\n{sl}\nwake off\nquit\n".encode())
 put("usr/lib/libA5sTouch.dylib", open("work/device/libA5sTouch.dylib", "rb").read(), 0o755); print("Wi-Fi loader, Bluetooth firmware, touch power fix")
 # GPU: Apple's native A7 OpenGL driver and the 64-bit shader service (device/build_gpu.py). device/gpu-screen.sh off = software drawing.
-for r, _, fs in os.walk("work/device/gpu"):
-    for n in fs: f = os.path.join(r, n); put(os.path.relpath(f, "work/device/gpu"), open(f, "rb").read(), 0o644 if n.endswith(".plist") else 0o755)
+for t in ("gpu", "camera"):
+    if t == "camera":   # the SE's sensor files and ISP firmware: this chip does not start with them
+        d = "System/Library/MediaCapture/H6ISP"; shutil.rmtree(S(d)); [own.pop(k) for k in list(own) if k.startswith(d + "/")]
+    for r, _, fs in os.walk(f"work/device/{t}"):
+        for n in fs: f = os.path.join(r, n); put(os.path.relpath(f, f"work/device/{t}"), open(f, "rb").read(), 0o644 if n.endswith((".plist", ".bin")) else 0o755)
+print("camera: 5s ISP firmware, sensor files and plugin")
 put(f"{LD}/com.a5s.glcd.plist", open("device/com.a5s.glcd.plist", "rb").read())
 p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="0", CA_ENABLE_OGL="1"); put(p, plistlib.dumps(d)); print("backboardd: draws with the GPU")
+# Installing IPAs over USB: installd accepts your own apps, lockbot can start more than one USB service (device/a5s_install.c, a5s_lockbot.c).
+for job, lib in (("com.apple.mobile.installd", "libA5sInstall"), ("com.apple.mobile.lockbot", "libA5sLockbot")):
+    put(f"usr/lib/{lib}.dylib", open(f"work/device/{lib}.dylib", "rb").read(), 0o755); p = f"{LD}/{job}.plist"; d = plistlib.load(open(S(p), "rb"))
+    d.setdefault("EnvironmentVariables", {})["DYLD_INSERT_LIBRARIES"] = f"/usr/lib/libSkeuSECompat.dylib:/usr/lib/{lib}.dylib"; put(p, plistlib.dumps(d))
+print("IPA install over USB")
 os.makedirs(S(OFF), exist_ok=True); own[OFF] = [0, 0, 0o755, stat.S_IFDIR]
 for x in ("com.skeuse.seploader", "com.skeuse.aoploader", "com.skeuse.mtlcd"):
     if os.path.exists(S(f"{LD}/{x}.plist")): os.rename(S(f"{LD}/{x}.plist"), S(f"{OFF}/{x}.plist")); own[f"{OFF}/{x}.plist"] = own.pop(f"{LD}/{x}.plist"); print("disabled:", x)

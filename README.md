@@ -22,18 +22,25 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 | Display | works, correct colours at 640x1136 |
 | 32-bit programs with 4K pages | works |
 | Audio | works |
-| Wi-Fi | works, slow to connect |
+| Wi-Fi | works; the firmware loader failing after some boots is fixed, not yet confirmed over many boots |
 | Bluetooth | works, no sound over Bluetooth yet |
 | Touch | works; dying after a screen lock is fixed, long use not tested |
 | Location | not ported |
 | GPU acceleration | works: the screen and OpenGL ES 2.0 run on Apple's native A7 driver (`device/`); games not tested |
-| Everything else (cellular, camera, sensors, Touch ID) | not tested |
+| Installing IPAs | works over USB: `./install-ipa.sh APP.ipa` (32-bit, iOS 6 or older, not App Store encrypted) |
+| Camera | in progress: 5s firmware, sensor files and modes are in place, no picture confirmed yet |
+| Touch ID | not working: needs the SEP running, see below |
+| Everything else (cellular, sensors) | not tested |
 
 ## What the 5s needed
 
 - **4K pages.** iOS 10.2.1 gives 32-bit programs 16K pages on this phone and the iOS 6 dyld fails with `mmap() error 22`. The boot-args `radar_20804515=0 -use_hwpagesize` bring back 4K, so Skeuse's 16K workarounds are dropped or undone (`tools/make_n51.py`, `tools/cache_4k_5s.py`).
 - **Kernel patches moved from the SE kernel** one changed cluster at a time and checked against the surrounding code (`tools/port_fine.py`), then every pointer and branch they add is audited (`tools/audit_refs.py`).
 - **No SEP.** `tools/make_nosep.py` answers AppleKeyStore calls with Skeuse's stub instead of a coprocessor that never starts.
+- **Wi-Fi loader sandbox.** Apple's `wifiFirmwareLoaderLegacy` locks itself into iOS 10's sandbox, which here can refuse to open the firmware file. The build removes that step.
+- **App installs.** `device/a5s_install.c` reads the identifier and entitlements from an app's own signature when Apple's check refuses it. `device/a5s_lockbot.c` fixes USB services: on the iOS 10 kernel `lockbot` could not become root again after starting the first one.
+- **Camera.** `device/build_camera.py` turns Skeuse's SE plugin into a 5s one: ISP firmware `adc-athena`, tuning files and sensor modes from the 5s's own iOS 10.2.1.
+- **Touch ID, next step.** The SEP only starts firmware that Apple signed for that very chip. `./get-sep.sh ECID` requests this for iOS 10.3.3 (it sends the ECID to Apple). Apple signs it; starting the SEP with it is not tested yet.
 - **Writable flash from a ramdisk.** The iOS 12 storage driver enables writes only with `nand-enable-reformat` set. Without it the first write panics the kernel.
 - **usbmuxd** hides a device that has no lockdownd; `usb-ssh.sh` runs it with `--no-preflight`.
 
@@ -92,6 +99,14 @@ echo "checked" > work/flash/CHECK_OK
 ```
 
 `./boot-ios6.sh screen` runs a display test from RAM and leaves the flash alone. Its ramdisk (`build-ramdisk.sh`) needs the decrypted iOS 6.1.4 restore ramdisk and a bash from an SSH ramdisk, which `prepare.sh` does not set up.
+
+## Install apps
+
+```sh
+./install-ipa.sh APP.ipa
+```
+
+The phone must be booted and connected over USB. Apps bought in the App Store are encrypted and will not install.
 
 ## Credits
 
