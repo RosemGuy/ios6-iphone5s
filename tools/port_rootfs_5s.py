@@ -71,7 +71,7 @@ put(f"{BD}/{ID}.boot.script", f"device -D\nwake on\npower off\nmsleep 100\npower
 put(f"{BD}/{ID}.init.script", b"quit\n"); put(f"{BD}/{ID}.deepsleep.script", f"device -D -S\nwake on\nhci reset\n{sl}\nwake off\nquit\n".encode())
 put("usr/lib/libA5sTouch.dylib", open("work/device/libA5sTouch.dylib", "rb").read(), 0o755); print("Wi-Fi loader, Bluetooth firmware, touch power fix")
 # GPU: Apple's native A7 OpenGL driver and the 64-bit shader service (device/build_gpu.py). device/gpu-screen.sh off = software drawing.
-for t in ("gpu", "camera"):
+for t in ("gpu", "camera", "video"):   # video: the A7's own H.264/MPEG-4 decoder (device/build_video.py)
     if t == "camera":   # the SE's sensor files and ISP firmware: this chip does not start with them
         d = "System/Library/MediaCapture/H6ISP"; shutil.rmtree(S(d)); [own.pop(k) for k in list(own) if k.startswith(d + "/")]
     for r, _, fs in os.walk(f"work/device/{t}"):
@@ -93,6 +93,18 @@ for n in os.listdir(C):
 put("usr/libexec/skeuse_data", open(f"{C}/skeuse_data", "rb").read(), 0o755)
 d = plistlib.load(open("third_party/Skeuse/deploy/commcenter10/System/Library/LaunchDaemons/com.skeuse.commcenter10.plist", "rb")); d.update(Label="com.apple.CommCenter", RunAtLoad=True, KeepAlive=True)
 d.setdefault("EnvironmentVariables", {})["SKEUSE_SHIM_LOG"] = "/dev/null"; put(f"{LD}/com.apple.CommCenter.plist", plistlib.dumps(d))
+# It looks for iOS 10's Bluetooth daemon in an endless loop (two thirds of a core): that class becomes nil, as in Skeuse's cc10_shim.c.
+CC = "usr/libexec/skeuse_commcenter10"; b = bytearray(open(S(CC), "rb").read())
+for o, x in ((0x5c1ebc, "00f144f9"), (0x5c3c60, "20f344f9"), (0x5c3c88, "20f344f9")): assert b[o:o+4].hex() in (x, "e0031faa"), "not the 10.2.1 CommCenter"; b[o:o+4] = bytes.fromhex("e0031faa")
+ent = subprocess.run([LDID, "-e", S(CC)], capture_output=True, check=True).stdout; put(CC, b, 0o755)
+open("work/device/cc10.ent", "wb").write(ent); subprocess.run([LDID, "-Swork/device/cc10.ent", S(CC)], check=True)
+# Networks Apple has no settings for (tools/carrier_bundle.py)
+CB = "System/Library/Carrier Bundles/iPhone"; subprocess.run([sys.executable, "tools/carrier_bundle.py", "work/device/carrier", "--data"], check=True)
+for r, ds, fs in os.walk("work/device/carrier"):
+    for n in fs + ds:
+        f = os.path.join(r, n); q = f"{CB}/{os.path.relpath(f, 'work/device/carrier')}"
+        if os.path.islink(f): link(q, os.readlink(f))
+        elif os.path.isfile(f): put(q, open(f, "rb").read())
 # The modem has no firmware of its own: it is loaded from here on every start, signed by Apple for this one modem (tools/get_bb.py).
 FW = "work/bb/fw"; BB = "usr/local/standalone/firmware/Baseband/Mav7Mav8"
 if os.path.exists(f"{FW}/bbticket.der"):

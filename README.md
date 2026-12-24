@@ -30,7 +30,9 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 | Installing IPAs | works over USB: `./install-ipa.sh APP.ipa` (32-bit, iOS 6 or older, not App Store encrypted) |
 | Camera | front works (preview and photos); rear takes 8 MP frames and focuses, picture not checked yet; no flash or torch |
 | Touch ID | not working: needs the SEP running, see below |
-| Everything else (cellular, sensors) | not tested |
+| Video decoding | works in hardware: H.264 on the A7's own decoder, 1080p at about 97 pictures/s (12.8 in software), output identical to ffmpeg's; MPEG-4 part not tested |
+| Cellular | partly: the modem starts, reads the SIM and registers, then drops to "emergency calls only" after some seconds because the phone holds no activation ticket from Apple. Calls, SMS and mobile internet not tested |
+| Everything else (sensors) | not tested |
 
 ## What the 5s needed
 
@@ -40,6 +42,8 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 - **Wi-Fi loader sandbox.** Apple's `wifiFirmwareLoaderLegacy` locks itself into iOS 10's sandbox, which here can refuse to open the firmware file. The build removes that step.
 - **App installs.** `device/a5s_install.c` reads the identifier and entitlements from an app's own signature when Apple's check refuses it. `device/a5s_lockbot.c` fixes USB services: on the iOS 10 kernel `lockbot` could not become root again after starting the first one.
 - **Camera.** `device/build_camera.py` turns Skeuse's SE plugin into a 5s one: ISP firmware `adc-athena`, tuning files and sensor modes from the 5s's own iOS 10.2.1.
+- **Video.** `device/build_video.py` takes iOS 10.2.1's own 32-bit H.264 and MPEG-4 decoder plug-ins out of its cache and puts a front door at the names iOS 6 loads; Skeuse's software decoder stays as the fallback (create `/private/var/tmp/a5s-video-off` to force it). Check: `tools/vdpack.py` + `probe/vdtest.c` compare every picture with ffmpeg.
+- **Cellular, in progress.** The modem has no firmware of its own; iOS loads it on every start, signed by Apple for that one modem. `device/a5s_bbload.c` reads what is needed for the signature, `tools/get_bb.py` requests it (sends the ECID and the modem's serial number to Apple), iOS 10's CommCenter then runs the modem. `tools/carrier_bundle.py` adds networks Apple has no settings for.
 - **Touch ID, in progress.** The SEP only starts firmware that Apple signed for that very chip, and only if its own log (ART) knows the ticket or the ticket holds the SEP's current nonce. `./get-sep.sh ECID [SEPNONCE]` requests such a ticket for iOS 10.3.3 (it sends the ECID to Apple). With a random nonce the SEP gets as far as `SEP booting`, then the phone stops responding.
 - **Writable flash from a ramdisk.** The iOS 12 storage driver enables writes only with `nand-enable-reformat` set. Without it the first write panics the kernel.
 - **usbmuxd** hides a device that has no lockdownd; `usb-ssh.sh` runs it with `--no-preflight`.
