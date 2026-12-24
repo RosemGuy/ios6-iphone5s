@@ -1,0 +1,9 @@
+#!/bin/bash
+# device/build_cellular.sh ROOT OUT: the iOS 6 side of cellular for the 5s: Skeuse's three CoreTelephony tweaks and mobile data tool, plus copies of
+# the iOS 6 programs under ROOT that talk to CommCenter, signed again with the entitlement iOS 10's CommCenter asks for. ROOT is not changed.
+set -e; cd "$(dirname "$0")/.."; R=$(realpath "$1"); mkdir -p "$2"; O=$(realpath "$2"); C=third_party/Skeuse/tools/ondevice/commcenter; S=third_party/Skeuse/tools/ondevice/tbd; B=~/theos/toolchain/linux/iphone/bin; D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+cc(){ "$B/clang" -target armv7s-apple-ios6.0 -marm -O2 -ffreestanding -fblocks -w -c "$1" -o "$D/o.o"; }
+for f in SkeuseCTShared.m SkeuseCTSignal.c SkeuseCTSMS.c; do n=${f%.*}; cc $C/$f; "$B/ld" -arch armv7s -ios_version_min 6.0 -dylib -install_name /Library/MobileSubstrate/DynamicLibraries/$n.dylib -o "$O/$n.dylib" "$D/o.o" $C/{Foundation,CoreTelephony,libobjc}.tbd $S/{CoreFoundation,libSystem}.tbd 2>/dev/null; "$B/ldid" -S "$O/$n.dylib"; cp $C/$n.plist "$O/"; done
+cc $C/skeuse_data.c; "$B/ld" -arch armv7s -ios_version_min 6.0 -bind_at_load -e _main -o "$O/skeuse_data" "$D/o.o" $C/SystemConfiguration.tbd $S/{CoreFoundation,libSystem}.tbd 2>/dev/null; "$B/ldid" -S "$O/skeuse_data"
+rm -rf "$O/clients"; python3 -I -c "import runpy;[print(k) for k in runpy.run_path('$C/authorize_clients.py')['CLIENTS']]" | while read -r f; do mkdir -p "$O/clients/$(dirname "$f")"; cp "$R/$f" "$O/clients/$f"; done
+LDID="$B/ldid" python3 -I $C/authorize_clients.py "$O/clients"; ls -la "$O"

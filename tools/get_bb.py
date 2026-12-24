@@ -3,7 +3,12 @@
 INFO is the output of `a5s_bbload info|nonce|sign` on the phone; the ECID is read from the environment variable ECID.
 Without --send nothing leaves the computer: the request is built, checked and shown with the private numbers hidden.
 With --send Apple gets: ECID, modem serial, modem chip and certificate id, the nonce if INFO has one. OUTDIR gets signed images and bbticket.der."""
-import sys, os, plistlib, zipfile, hashlib, uuid, urllib.request, struct
+import sys, os, plistlib, zipfile, hashlib, uuid, urllib.request, struct, ssl
+ROOT = "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024"      # SHA-256 of "Apple Root CA": Apple's signing server uses it, Linux does not ship it
+def apple_tls():
+    c = urllib.request.urlopen("https://www.apple.com/appleca/AppleIncRootCertificate.cer", timeout=20).read()
+    assert hashlib.sha256(c).hexdigest() == ROOT, "this is not Apple's root certificate"
+    return ssl.create_default_context(cadata=c)
 def info(p):
     d = {}
     for l in open(p):
@@ -17,7 +22,7 @@ def request(i, ident, ecid):
     num = lambda k: int(ident[k], 16)
     r = {"@HostPlatformInfo": "mac", "@VersionInfo": "libauthinstall-850.0.2", "@UUID": str(uuid.uuid4()).upper(), "@BBTicket": True,
          "ApECID": ecid, "ApBoardID": num("ApBoardID"), "ApChipID": num("ApChipID"), "ApSecurityDomain": num("ApSecurityDomain"), "ApProductionMode": True, "UniqueBuildID": ident["UniqueBuildID"],
-         "BbChipID": chip, "BbGoldCertId": int.from_bytes(h[3:7], "big"), "BbSNUM": s[2:6],
+         "BbChipID": chip, "BbGoldCertId": int.from_bytes(h[3:7], "big"), "BbSNUM": s[2:6][::-1],      # the boot ROM sends it with the low byte first
          "BbProvisioningManifestKeyHash": ident["BbProvisioningManifestKeyHash"], "BbActivationManifestKeyHash": ident["BbActivationManifestKeyHash"],
          "BasebandFirmware": {k: v for k, v in ident["Manifest"]["BasebandFirmware"].items() if k != "Info"}}
     if "manifestquery" in i: r["BbNonce"] = i["manifestquery"][12:32]
@@ -36,7 +41,7 @@ if __name__ == "__main__":
     if "--send" not in sys.argv: print("dry run: nothing was sent"); sys.exit(0)
     assert ecid, "set ECID"
     q = urllib.request.Request("https://gs.apple.com/TSS/controller?action=2", plistlib.dumps(r), {"Content-Type": 'text/xml; charset="utf-8"', "User-Agent": "InetURL/1.0"})
-    t = urllib.request.urlopen(q, timeout=40).read().decode("utf-8", "replace"); head, _, body = t.partition("&REQUEST_STRING="); print("Apple:", head[:200])
+    t = urllib.request.urlopen(q, timeout=40, context=apple_tls()).read().decode("utf-8", "replace"); head, _, body = t.partition("&REQUEST_STRING="); print("Apple:", head[:200])
     if not body: sys.exit(1)
     p = plistlib.loads(body.encode()); os.umask(0o077); os.makedirs(a[3], exist_ok=True); b = p.get("BasebandFirmware", {}); print("answer has", sorted(p), sorted(b))
     for n in ("sbl1", "restoresbl1", "sbl2", "rpm", "apps", "dsp1", "dsp2", "dsp3"):

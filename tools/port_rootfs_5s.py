@@ -84,6 +84,21 @@ for job, lib in (("com.apple.mobile.installd", "libA5sInstall"), ("com.apple.mob
     put(f"usr/lib/{lib}.dylib", open(f"work/device/{lib}.dylib", "rb").read(), 0o755); p = f"{LD}/{job}.plist"; d = plistlib.load(open(S(p), "rb"))
     d.setdefault("EnvironmentVariables", {})["DYLD_INSERT_LIBRARIES"] = f"/usr/lib/libSkeuSECompat.dylib:/usr/lib/{lib}.dylib"; put(p, plistlib.dumps(d))
 print("IPA install over USB")
+# Cellular: iOS 10's CommCenter runs the modem; iOS 6 programs get the entitlement it asks for and three small tweaks (device/build_cellular.sh).
+C = "work/device/cellular"; MS = "Library/MobileSubstrate/DynamicLibraries"
+for r, _, fs in os.walk(f"{C}/clients"):
+    for n in fs: f = os.path.join(r, n); q = os.path.relpath(f, f"{C}/clients"); put(q, open(f, "rb").read(), os.stat(S(q)).st_mode & 0o7777)
+for n in os.listdir(C):
+    if n.startswith("SkeuseCT"): put(f"{MS}/{n}", open(f"{C}/{n}", "rb").read(), 0o755)
+put("usr/libexec/skeuse_data", open(f"{C}/skeuse_data", "rb").read(), 0o755)
+d = plistlib.load(open("third_party/Skeuse/deploy/commcenter10/System/Library/LaunchDaemons/com.skeuse.commcenter10.plist", "rb")); d.update(Label="com.apple.CommCenter", RunAtLoad=True, KeepAlive=True)
+d.setdefault("EnvironmentVariables", {})["SKEUSE_SHIM_LOG"] = "/dev/null"; put(f"{LD}/com.apple.CommCenter.plist", plistlib.dumps(d))
+# The modem has no firmware of its own: it is loaded from here on every start, signed by Apple for this one modem (tools/get_bb.py).
+FW = "work/bb/fw"; BB = "usr/local/standalone/firmware/Baseband/Mav7Mav8"
+if os.path.exists(f"{FW}/bbticket.der"):
+    for n in os.listdir(FW): put(f"{BB}/{n}", open(f"{FW}/{n}", "rb").read())
+    print("cellular: CommCenter 10 and your modem's firmware")
+else: print("cellular: CommCenter 10, but NO modem firmware (work/bb/fw): no network until tools/get_bb.py has been run")
 os.makedirs(S(OFF), exist_ok=True); own[OFF] = [0, 0, 0o755, stat.S_IFDIR]
 for x in ("com.skeuse.seploader", "com.skeuse.aoploader", "com.skeuse.mtlcd"):
     if os.path.exists(S(f"{LD}/{x}.plist")): os.rename(S(f"{LD}/{x}.plist"), S(f"{OFF}/{x}.plist")); own[f"{OFF}/{x}.plist"] = own.pop(f"{LD}/{x}.plist"); print("disabled:", x)
