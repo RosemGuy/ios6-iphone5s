@@ -6,7 +6,8 @@ import glob, gzip, os, subprocess, sys, tempfile
 ROOT, OUT = sys.argv[1:]; here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = here + "/third_party/Skeuse/tools/ondevice"
 S = "System/Library/"; D = OUT + "/" + S + "MediaCapture/H6ISP"; os.makedirs(D, exist_ok=True)
 SETFILES = (("IMX164_setfile_8121_01XX", 0x6e000, 0x3438), ("IMX164_setfile_8122_01XX", 0x72000, 0x3438), ("IMX149_setfile_8721_01XX", 0xdf000, 0x33d8),
-            ("IMX149_setfile_8723_01XX", 0xe3000, 0x33d8), ("OV9760_setfile_4413_02XX", 0x110000, 0x38d0), ("OV9760_setfile_4441_02XX", 0x114000, 0x38d0))
+            ("IMX149_setfile_8723_01XX", 0xe3000, 0x33d8), ("OV9760_setfile_4413_02XX", 0x110000, 0x38d0), ("OV9760_setfile_4441_02XX", 0x114000, 0x38d0),
+            ("OV9762_setfile_7151_01XX", 0xef000, 0xa7f4), ("OV9762_setfile_7152_01XX", 0xfa000, 0xa7f4), ("OV9762_setfile_7153_01XX", 0x105000, 0xa7f4))
 b = open(f"{ROOT}/{S}MediaCapture/H6ISP.mediacapture", "rb").read()
 for n, o, l in SETFILES:
     assert b[o:o+2] == bytes.fromhex(n.split("_")[2]), f"{n}: not the 10.2.1 H6ISP.mediacapture"; open(f"{D}/{n}.bin", "wb").write(b[o:o+l])
@@ -26,6 +27,7 @@ body("static const char *pick_setfile(", '''static const char *pick_setfile(uint
     case 0x164:  *out_exact_len = 0x3438; return (mod_id >> 4) == 2 ? "IMX164_setfile_8122_01XX.bin" : "IMX164_setfile_8121_01XX.bin";
     case 0x149:  *out_exact_len = 0x33d8; return mod_id == 3 ? "IMX149_setfile_8723_01XX.bin" : "IMX149_setfile_8721_01XX.bin";
     case 0x9760: *out_exact_len = 0x38d0; return mod_id == 3 ? "OV9760_setfile_4413_02XX.bin" : "OV9760_setfile_4441_02XX.bin";
+    case 0x9762: *out_exact_len = 0xa7f4; return (mod_id >> 4) == 3 ? "OV9762_setfile_7153_01XX.bin" : (mod_id >> 4) == 2 ? "OV9762_setfile_7152_01XX.bin" : "OV9762_setfile_7151_01XX.bin";
     }
     return NULL;
 }
@@ -38,6 +40,8 @@ body("static void choose_isp_preset(", '''static void choose_isp_preset(uint32_t
     int wide = out_w * 100 > out_h * 155;
     if (sensor == 0x9760) {               /* front, 1472x960 */
         p->cfg_idx = wide; p->sc_crop_w = wide ? 1472 : 1280; p->sc_crop_h = wide ? 828 : 960;
+    } else if (sensor == 0x9762) {        /* front, 1376x960 */
+        p->cfg_idx = wide; p->sc_crop_w = wide ? 1376 : 1280; p->sc_crop_h = wide ? 776 : 960;
     } else if (out_w == 3264) {           /* rear, every pixel */
         p->cfg_idx = 0; p->sc_crop_w = 3264; p->sc_crop_h = 2448;
     } else if (!wide) {                   /* rear, binned 2x2 */

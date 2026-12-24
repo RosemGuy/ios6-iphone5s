@@ -22,13 +22,13 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 | Display | works, correct colours at 640x1136 |
 | 32-bit programs with 4K pages | works |
 | Audio | works |
-| Wi-Fi | works; the firmware loader failing after some boots is fixed, not yet confirmed over many boots |
+| Wi-Fi | works, also after a reboot |
 | Bluetooth | works, no sound over Bluetooth yet |
 | Touch | works; dying after a screen lock is fixed, long use not tested |
 | Location | not ported |
 | GPU acceleration | works: the screen and OpenGL ES 2.0 run on Apple's native A7 driver (`device/`); games not tested |
 | Installing IPAs | works over USB: `./install-ipa.sh APP.ipa` (32-bit, iOS 6 or older, not App Store encrypted) |
-| Camera | in progress: 5s firmware, sensor files and modes are in place, no picture confirmed yet |
+| Camera | front works (preview and photos); rear takes 8 MP frames and focuses, picture not checked yet; no flash or torch |
 | Touch ID | not working: needs the SEP running, see below |
 | Everything else (cellular, sensors) | not tested |
 
@@ -40,7 +40,7 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 - **Wi-Fi loader sandbox.** Apple's `wifiFirmwareLoaderLegacy` locks itself into iOS 10's sandbox, which here can refuse to open the firmware file. The build removes that step.
 - **App installs.** `device/a5s_install.c` reads the identifier and entitlements from an app's own signature when Apple's check refuses it. `device/a5s_lockbot.c` fixes USB services: on the iOS 10 kernel `lockbot` could not become root again after starting the first one.
 - **Camera.** `device/build_camera.py` turns Skeuse's SE plugin into a 5s one: ISP firmware `adc-athena`, tuning files and sensor modes from the 5s's own iOS 10.2.1.
-- **Touch ID, next step.** The SEP only starts firmware that Apple signed for that very chip. `./get-sep.sh ECID` requests this for iOS 10.3.3 (it sends the ECID to Apple). Apple signs it; starting the SEP with it is not tested yet.
+- **Touch ID, in progress.** The SEP only starts firmware that Apple signed for that very chip, and only if its own log (ART) knows the ticket or the ticket holds the SEP's current nonce. `./get-sep.sh ECID [SEPNONCE]` requests such a ticket for iOS 10.3.3 (it sends the ECID to Apple). With a random nonce the SEP gets as far as `SEP booting`, then the phone stops responding.
 - **Writable flash from a ramdisk.** The iOS 12 storage driver enables writes only with `nand-enable-reformat` set. Without it the first write panics the kernel.
 - **usbmuxd** hides a device that has no lockdownd; `usb-ssh.sh` runs it with `--no-preflight`.
 
