@@ -93,6 +93,6 @@ echo "checked" > work/flash/CHECK_OK
 
 - [KiwiOnGit/Skeuse](https://github.com/KiwiOnGit/Skeuse): the original port, kernel patches, overlay and tools
 - [Legacy iOS Kit](https://github.com/LukeZGD/Legacy-iOS-Kit) and the authors of the tools it bundles
-- 5s port by RosemGuy, written with Claude Code
+- 5s port by RosemaryDude, written with Claude Code
 
 GPL-2.0, like Skeuse. Not affiliated with Apple.
