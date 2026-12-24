@@ -17,6 +17,7 @@ sys10 ipsw/iPhone6,1_10.2.1_14D27.ipsw ios10_5s & b=$!
 wait $a; wait $b
 $PY $T/overlay.py apply --overlay release/skeuse-overlay.tar --ios6 $W/ios6 --ios10 $W/ios10_se --stage $W/stage --owners $W/owners.json
 mkdir -p work/device; device/build.sh work/device/libA5sTouch.dylib
+rm -rf work/device/gpu; $PY device/build_gpu.py $W/ios10_5s work/device/gpu
 $PY tools/port_rootfs_5s.py --stage $W/stage --ios10 $W/ios10_5s --owners $W/owners.json
 cp $W/ios6/usr/lib/dyld $W/stage/usr/lib/dyld   # Apple's original: the 16K-page patch is not needed with 4K pages
 $PY -I tools/cache_4k_5s.py $W/stage/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv7s $W/ios6/System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv7s

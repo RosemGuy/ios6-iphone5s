@@ -66,7 +66,11 @@ sl = "bcm -s 0x01,0x00,0x00,0x01,0x01,0x00,0x01,0x00,0x00,0x00,0x00,0x01"
 put(f"{BD}/{ID}.boot.script", f"device -D\nwake on\npower off\nmsleep 100\npower on\nmsleep 100\nhci reset\nbcm -B\nmsleep 200\nbcm -w /etc/bluetool/BCM43342A1_14.3.1090.{HCD[0][0]}_20161108.hcd\nmsleep 200\ndevice -s 115200\nmsleep 200\nbcm -B\nmsleep 200\nhci reset\nbcm -A\nbcm -N\n{sl}\nmsleep 200\nquit\n".encode())
 put(f"{BD}/{ID}.init.script", b"quit\n"); put(f"{BD}/{ID}.deepsleep.script", f"device -D -S\nwake on\nhci reset\n{sl}\nwake off\nquit\n".encode())
 put("usr/lib/libA5sTouch.dylib", open("work/device/libA5sTouch.dylib", "rb").read(), 0o755); print("Wi-Fi loader, Bluetooth firmware, touch power fix")
-p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="1", CA_ENABLE_OGL="0", DYLD_INSERT_LIBRARIES="/usr/lib/libA5sTouch.dylib"); put(p, plistlib.dumps(d)); print("backboardd: software rendering")
+# GPU: Apple's native A7 OpenGL driver and the 64-bit shader service (device/build_gpu.py). device/gpu-screen.sh off = software drawing.
+for r, _, fs in os.walk("work/device/gpu"):
+    for n in fs: f = os.path.join(r, n); put(os.path.relpath(f, "work/device/gpu"), open(f, "rb").read(), 0o644 if n.endswith(".plist") else 0o755)
+put(f"{LD}/com.a5s.glcd.plist", open("device/com.a5s.glcd.plist", "rb").read())
+p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="0", CA_ENABLE_OGL="1"); put(p, plistlib.dumps(d)); print("backboardd: draws with the GPU")
 os.makedirs(S(OFF), exist_ok=True); own[OFF] = [0, 0, 0o755, stat.S_IFDIR]
 for x in ("com.skeuse.seploader", "com.skeuse.aoploader", "com.skeuse.mtlcd"):
     if os.path.exists(S(f"{LD}/{x}.plist")): os.rename(S(f"{LD}/{x}.plist"), S(f"{OFF}/{x}.plist")); own[f"{OFF}/{x}.plist"] = own.pop(f"{LD}/{x}.plist"); print("disabled:", x)

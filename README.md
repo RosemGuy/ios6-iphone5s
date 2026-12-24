@@ -22,11 +22,11 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 | Display | works, correct colours at 640x1136 |
 | 32-bit programs with 4K pages | works |
 | Audio | works |
-| Wi-Fi | chip starts, finds networks on 2.4 and 5 GHz; joining not tested |
-| Bluetooth | chip starts, service is stable; pairing not tested |
+| Wi-Fi | works, slow to connect |
+| Bluetooth | works, no sound over Bluetooth yet |
 | Touch | works; dying after a screen lock is fixed, long use not tested |
 | Location | not ported |
-| GPU acceleration | in progress, software rendering for now |
+| GPU acceleration | works: the screen and OpenGL ES 2.0 run on Apple's native A7 driver (`device/`); games not tested |
 | Everything else (cellular, camera, sensors, Touch ID) | not tested |
 
 ## What the 5s needed
