@@ -92,7 +92,24 @@ for n in os.listdir(C):
     if n.startswith("SkeuseCT"): put(f"{MS}/{n}", open(f"{C}/{n}", "rb").read(), 0o755)
 put("usr/libexec/skeuse_data", open(f"{C}/skeuse_data", "rb").read(), 0o755)
 d = plistlib.load(open("third_party/Skeuse/deploy/commcenter10/System/Library/LaunchDaemons/com.skeuse.commcenter10.plist", "rb")); d.update(Label="com.apple.CommCenter", RunAtLoad=True, KeepAlive=True)
-d.setdefault("EnvironmentVariables", {})["SKEUSE_SHIM_LOG"] = "/dev/null"; put(f"{LD}/com.apple.CommCenter.plist", plistlib.dumps(d))
+d.setdefault("EnvironmentVariables", {})["SKEUSE_SHIM_LOG"] = "/dev/null"; put("usr/libexec/skeuse_cc_service.plist", plistlib.dumps(d))
+# Started only once the home screen is up (Skeuse's waiter): as a normal boot job it could leave the phone hanging at start.
+if os.path.lexists(S(f"{LD}/com.apple.CommCenter.plist")): os.remove(S(f"{LD}/com.apple.CommCenter.plist")); own.pop(f"{LD}/com.apple.CommCenter.plist", None)
+OD = "third_party/Skeuse/tools/ondevice"; put("usr/libexec/skeuse_ccwait", open(f"{C}/skeuse_ccwait", "rb").read(), 0o755); put("usr/libexec/skeuse_ccstart.sh", open(f"{OD}/skeuse_ccstart.sh", "rb").read(), 0o755)
+put(f"{LD}/com.skeuse.ccstart.plist", open(f"{OD}/skeuse_ccstart.plist", "rb").read())
+# Touch ID (device/build_touchid.sh). The SEP firmware is signed for one phone, get-sep.sh; without it nothing starts. seputil: Apple's, from iOS 10.
+TI = "work/device/touchid"; KX = "System/Library/Extensions/AppleBiometricSensor.kext/PlugIns/AppleMesaLib.plugin"
+for n in ("skeuse_biometrickitd10", "skeuse_touchidd"): put(f"usr/libexec/{n}", open(f"{TI}/{n}", "rb").read(), 0o755)
+put("usr/bin/tidctl", open(f"{TI}/tidctl", "rb").read(), 0o755); put("usr/libexec/a5s_sepstart.sh", open("device/a5s_sepstart.sh", "rb").read(), 0o755); put(f"{LD}/com.a5s.sepstart.plist", open("device/com.a5s.sepstart.plist", "rb").read())
+if os.path.exists(f"{TI}/touchid_ridges.txt"): put("usr/share/skeuse/touchid_ridges.txt", open(f"{TI}/touchid_ridges.txt", "rb").read())
+b = bytearray(open(T("usr/libexec/seputil"), "rb").read()); i = b.index(b"/usr/lib/dyld\0"); b[i:i+16] = b"/usr/lib/dyld64\0"; put("usr/local/bin/seputil", b, 0o755)
+open("work/device/seputil.ent", "w").write('<?xml version="1.0"?><plist version="1.0"><dict><key>platform-application</key><true/></dict></plist>'); subprocess.run([LDID, "-Swork/device/seputil.ent", S("usr/local/bin/seputil")], check=True)
+if os.path.exists("boot/sep-firmware.img4"): put("usr/local/standalone/firmware/a5s-sep.img4", open("boot/sep-firmware.img4", "rb").read(), 0o600)
+for n in ("com.skeuse.biometrickitd10.plist", "com.skeuse.touchidd.plist"): put(f"usr/libexec/a5s-touchid/{n}", open(f"{TI}/{n}", "rb").read())
+for n in os.listdir(TI):
+    if n.startswith("SkeuseTouchID"): put(f"{MS}/{n}", open(f"{TI}/{n}", "rb").read(), 0o755)
+for r, _, fs in os.walk(f"{TI}/AppleMesaLib.plugin"):
+    for n in fs: f = os.path.join(r, n); put(f"{KX}/{os.path.relpath(f, TI + '/AppleMesaLib.plugin')}", open(f, "rb").read(), 0o755)
 # It looks for iOS 10's Bluetooth daemon in an endless loop (two thirds of a core): that class becomes nil, as in Skeuse's cc10_shim.c.
 CC = "usr/libexec/skeuse_commcenter10"; b = bytearray(open(S(CC), "rb").read())
 for o, x in ((0x5c1ebc, "00f144f9"), (0x5c3c60, "20f344f9"), (0x5c3c88, "20f344f9")): assert b[o:o+4].hex() in (x, "e0031faa"), "not the 10.2.1 CommCenter"; b[o:o+4] = bytes.fromhex("e0031faa")
