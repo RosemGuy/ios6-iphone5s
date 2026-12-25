@@ -10,4 +10,5 @@ if dmesg | grep -q "SEP/OS is alive"; then echo "SEP already runs"; else
     touch $M; sync; sleep 1; $U --load $F; r=$?; sleep 3; dmesg | grep -q "SEP/OS is alive" || { echo "SEP did not start ($r)"; exit 0; }
     sleep 5; rm -f $M; sync; echo "SEP started"
 fi
+/usr/local/bin/a5s_keybag /private/var/root/a5s-systembag.bin   # before the daemons: a fingerprint needs a keybag in the SEP
 for j in biometrickitd10 touchidd; do launchctl load $J/com.skeuse.$j.plist; done; echo "Touch ID daemons loaded"

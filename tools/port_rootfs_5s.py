@@ -91,7 +91,8 @@ for r, _, fs in os.walk(f"{C}/clients"):
 for n in os.listdir(C):
     if n.startswith("SkeuseCT"): put(f"{MS}/{n}", open(f"{C}/{n}", "rb").read(), 0o755)
 put("usr/libexec/skeuse_data", open(f"{C}/skeuse_data", "rb").read(), 0o755)
-d = plistlib.load(open("third_party/Skeuse/deploy/commcenter10/System/Library/LaunchDaemons/com.skeuse.commcenter10.plist", "rb")); d.update(Label="com.apple.CommCenter", RunAtLoad=True, KeepAlive=True)
+put("usr/libexec/skeuse_cc_launch", open(f"{C}/skeuse_cc_launch", "rb").read(), 0o755)
+d = plistlib.load(open("third_party/Skeuse/tools/ondevice/commcenter/service.plist", "rb")); d.update(RunAtLoad=True, KeepAlive=True)
 d.setdefault("EnvironmentVariables", {})["SKEUSE_SHIM_LOG"] = "/dev/null"; put("usr/libexec/skeuse_cc_service.plist", plistlib.dumps(d))
 # Started only once the home screen is up (Skeuse's waiter): as a normal boot job it could leave the phone hanging at start.
 if os.path.lexists(S(f"{LD}/com.apple.CommCenter.plist")): os.remove(S(f"{LD}/com.apple.CommCenter.plist")); own.pop(f"{LD}/com.apple.CommCenter.plist", None)
@@ -100,7 +101,7 @@ put(f"{LD}/com.skeuse.ccstart.plist", open(f"{OD}/skeuse_ccstart.plist", "rb").r
 # Touch ID (device/build_touchid.sh). The SEP firmware is signed for one phone, get-sep.sh; without it nothing starts. seputil: Apple's, from iOS 10.
 TI = "work/device/touchid"; KX = "System/Library/Extensions/AppleBiometricSensor.kext/PlugIns/AppleMesaLib.plugin"
 for n in ("skeuse_biometrickitd10", "skeuse_touchidd"): put(f"usr/libexec/{n}", open(f"{TI}/{n}", "rb").read(), 0o755)
-put("usr/bin/tidctl", open(f"{TI}/tidctl", "rb").read(), 0o755); put("usr/libexec/a5s_sepstart.sh", open("device/a5s_sepstart.sh", "rb").read(), 0o755); put(f"{LD}/com.a5s.sepstart.plist", open("device/com.a5s.sepstart.plist", "rb").read())
+put("usr/local/bin/a5s_keybag", open(f"{TI}/a5s_keybag", "rb").read(), 0o755); put("usr/bin/tidctl", open(f"{TI}/tidctl", "rb").read(), 0o755); put("usr/libexec/a5s_sepstart.sh", open("device/a5s_sepstart.sh", "rb").read(), 0o755); put(f"{LD}/com.a5s.sepstart.plist", open("device/com.a5s.sepstart.plist", "rb").read())
 if os.path.exists(f"{TI}/touchid_ridges.txt"): put("usr/share/skeuse/touchid_ridges.txt", open(f"{TI}/touchid_ridges.txt", "rb").read())
 b = bytearray(open(T("usr/libexec/seputil"), "rb").read()); i = b.index(b"/usr/lib/dyld\0"); b[i:i+16] = b"/usr/lib/dyld64\0"; put("usr/local/bin/seputil", b, 0o755)
 open("work/device/seputil.ent", "w").write('<?xml version="1.0"?><plist version="1.0"><dict><key>platform-application</key><true/></dict></plist>'); subprocess.run([LDID, "-Swork/device/seputil.ent", S("usr/local/bin/seputil")], check=True)
