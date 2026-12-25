@@ -130,6 +130,7 @@ if os.path.exists(f"{FW}/bbticket.der"):
     print("cellular: CommCenter 10 and your modem's firmware")
 else: print("cellular: CommCenter 10, but NO modem firmware (work/bb/fw): no network until tools/get_bb.py has been run")
 os.makedirs(S(OFF), exist_ok=True); own[OFF] = [0, 0, 0o755, stat.S_IFDIR]
-for x in ("com.skeuse.seploader", "com.skeuse.aoploader", "com.skeuse.mtlcd"):
+# securityd10 opens the same /private/var/Keychains as iOS 6's securityd, which then calls the file corrupt and starts an empty one: all passwords gone.
+for x in ("com.skeuse.seploader", "com.skeuse.aoploader", "com.skeuse.mtlcd", "com.skeuse.securityd10"):
     if os.path.exists(S(f"{LD}/{x}.plist")): os.rename(S(f"{LD}/{x}.plist"), S(f"{OFF}/{x}.plist")); own[f"{OFF}/{x}.plist"] = own.pop(f"{LD}/{x}.plist"); print("disabled:", x)
 json.dump(own, open(a.owners, "w")); print("\n".join("WARNING: " + x for x in warn))
