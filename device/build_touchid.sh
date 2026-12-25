@@ -4,7 +4,12 @@
 set -e; cd "$(dirname "$0")/.."; I=$(realpath "$1"); mkdir -p "$2"; O=$(realpath "$2"); T=third_party/Skeuse/tools/touchid; B=~/theos/toolchain/linux/iphone/bin; SDK=$(ls -d ~/theos/sdks/iPhoneOS*.sdk | head -1)
 R="python3 -I third_party/Skeuse/tools/ondevice/macho64_relink.py"; D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 b64(){ "$B/clang" -target arm64-apple-ios10.0 -O1 -w -c "$1" -o "$D/o.o"; local out=$2; shift 2; "$B/ld" -arch arm64 -ios_version_min 10.0 -e _main -o "$out" "$D/o.o" "$@"; }
-b64 $T/daemon/skeuse_touchidd.c "$O/skeuse_touchidd" $T/daemon/{libSystem,libobjc,CoreFoundation}.tbd; $R "$O/skeuse_touchidd" /usr/lib/libSkeuSELog10.dylib; "$B/ldid" -S$T/daemon/touchidd.ents "$O/skeuse_touchidd"
+# On this sensor a broken-off enrollment arrives only as status 67 (failed) or 68 (timed out), so the Settings page waited for ever: tell it.
+python3 -I - $T/daemon/skeuse_touchidd.c "$D/touchidd.c" <<'P'
+import sys; s=open(sys.argv[1]).read(); k='busy_enroll?"ENROLL_STATUS":"STATUS", m); broadcast(b); }'; assert s.count(k)==1
+open(sys.argv[2],"w").write(s.replace(k,k[:-1]+'if(busy_enroll && (m==67||m==68)){ busy_enroll=0; broadcast("ENROLL_FAIL"); if(want_match) rearm_later(0.5); } }').replace("static id mgr;","static void rearm_later(double secs); static id mgr;",1))
+P
+b64 "$D/touchidd.c" "$O/skeuse_touchidd" $T/daemon/{libSystem,libobjc,CoreFoundation}.tbd; $R "$O/skeuse_touchidd" /usr/lib/libSkeuSELog10.dylib; "$B/ldid" -S$T/daemon/touchidd.ents "$O/skeuse_touchidd"
 b64 $T/daemon/tidctl.c "$O/tidctl" $T/daemon/libSystem_ctl.tbd; $R "$O/tidctl"; "$B/ldid" -S "$O/tidctl"
 cp "$I/usr/libexec/biometrickitd" "$O/skeuse_biometrickitd10"; "$B/ldid" -e "$O/skeuse_biometrickitd10" > "$D/bk.ents"; $R "$O/skeuse_biometrickitd10" /usr/lib/libSkeuSELog10.dylib; "$B/ldid" -S"$D/bk.ents" "$O/skeuse_biometrickitd10"
 rm -rf "$O/AppleMesaLib.plugin"; cp -R "$I/System/Library/Extensions/AppleBiometricSensor.kext/PlugIns/AppleMesaLib.plugin" "$O/"
