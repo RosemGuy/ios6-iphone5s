@@ -11,4 +11,5 @@ if dmesg | grep -q "SEP/OS is alive"; then echo "SEP already runs"; else
     sleep 5; rm -f $M; sync; echo "SEP started"
 fi
 /usr/local/bin/a5s_keybag /private/var/root/a5s-systembag.bin   # before the daemons: a fingerprint needs a keybag in the SEP
+mkdir -p /private/var/skeuse/biometrickitd10/Library   # the daemon only makes Catacomb below it; without this no fingerprint is saved
 for j in biometrickitd10 touchidd; do launchctl load $J/com.skeuse.$j.plist; done; echo "Touch ID daemons loaded"
