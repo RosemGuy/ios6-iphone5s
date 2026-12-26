@@ -3,7 +3,7 @@
 
 port_rootfs_5s.py --stage DIR --ios10 DIR --owners owners.json
 --ios10 is the 5s's own iOS 10.2.1 system. Conservative first-boot setup: software rendering, no A9-only daemons."""
-import argparse, json, os, plistlib, shutil, stat
+import argparse, json, os, plistlib, shutil, stat, sys
 ap = argparse.ArgumentParser(); [ap.add_argument(x, required=True) for x in ("--stage", "--ios10", "--owners")]; a = ap.parse_args()
 own = json.load(open(a.owners)); S = lambda r: os.path.join(a.stage, r); T = lambda r: os.path.join(a.ios10, r); warn = []
 SB, MT, TUN = "System/Library/CoreServices/SpringBoard.app", "System/Library/Frameworks/MediaToolbox.framework", "Library/Audio/Tunings"
