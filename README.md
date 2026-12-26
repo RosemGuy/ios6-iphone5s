@@ -22,9 +22,9 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 | Display | works, correct colours at 640x1136 |
 | 32-bit programs with 4K pages | works |
 | Audio | works |
-| Wi-Fi | works, also after a reboot |
+| Wi-Fi | works, also after a reboot; a boot daemon retries DHCP if `en0` comes up without an address |
 | Bluetooth | works, no sound over Bluetooth yet |
-| Touch | works; dying after a screen lock is fixed, long use not tested |
+| Touch | works; the after-lock fix is injected into `backboardd` at launch in software and GPU rendering, long use not tested |
 | Location | not ported |
 | GPU acceleration | works: the screen and OpenGL ES 2.0 run on Apple's native A7 driver (`device/`); games not tested |
 | Installing IPAs | works over USB: `./install-ipa.sh APP.ipa` (32-bit, iOS 6 or older, not App Store encrypted) |
@@ -40,6 +40,8 @@ It is a port of [Skeuse](https://github.com/KiwiOnGit/Skeuse) by KiwiOnGit, whic
 - **Kernel patches moved from the SE kernel** one changed cluster at a time and checked against the surrounding code (`tools/port_fine.py`), then every pointer and branch they add is audited (`tools/audit_refs.py`).
 - **Key store.** `tools/make_nosep.py` answers AppleKeyStore calls with Skeuse's stub, as iOS 6 has no keybag the SEP would accept. Calls with 0x100 added go to the real key store: `device/a5s_keybag.c` uses that to give the SEP the keybag Touch ID needs.
 - **Wi-Fi loader sandbox.** Apple's `wifiFirmwareLoaderLegacy` locks itself into iOS 10's sandbox, which here can refuse to open the firmware file. The build removes that step.
+- **Wi-Fi DHCP.** On a fresh data partition `configd` can leave `en0` associated without ever starting DHCP. `device/a5s_wifi_dhcp.sh`, installed as the `com.a5s.wifi-dhcp` daemon, retries `ipconfig set en0 DHCP` while `en0` has no usable IPv4 address.
+- **Touch after lock.** iOS 6 powers the touch controller down across a screen lock. The build sets `DisablePowerForUILock` in `N51/N53.mtprops` and injects `libA5sTouch.dylib` into `backboardd` at launch in both software and GPU rendering (`tools/port_rootfs_5s.py`, `device/gpu-screen.sh`); the GPU library's copy alone did not keep touch alive after a lock.
 - **App installs.** `device/a5s_install.c` reads the identifier and entitlements from an app's own signature when Apple's check refuses it. `device/a5s_lockbot.c` fixes USB services: on the iOS 10 kernel `lockbot` could not become root again after starting the first one.
 - **Camera.** `device/build_camera.py` turns Skeuse's SE plugin into a 5s one: ISP firmware `adc-athena`, tuning files and sensor modes from the 5s's own iOS 10.2.1.
 - **Video.** `device/build_video.py` takes iOS 10.2.1's own 32-bit H.264 and MPEG-4 decoder plug-ins out of its cache and puts a front door at the names iOS 6 loads; Skeuse's software decoder stays as the fallback (create `/private/var/tmp/a5s-video-off` to force it). Check: `tools/vdpack.py` + `probe/vdtest.c` compare every picture with ffmpeg.
@@ -94,6 +96,8 @@ echo "checked" > work/flash/CHECK_OK
 ./boot-ssh.sh install && ./flash-ios6.sh      # DFU again: formats and writes iOS 6
 ```
 
+Pass `--yes` to `flash-ios6.sh` to skip the ERASE confirmations when scripting the install.
+
 `./usb-ssh.sh undo` puts the normal usbmuxd back afterwards.
 
 ## Boot
@@ -111,6 +115,17 @@ echo "checked" > work/flash/CHECK_OK
 ```
 
 The phone must be booted and connected over USB. Apps bought in the App Store are encrypted and will not install.
+
+## Troubleshooting
+
+- **The phone keeps disconnecting from USB.** On some hosts (seen on Proxmox VE and some Ubuntu kernels) the `apple_mfi_fastcharge` module binds the iPhone and resets it every ~50 seconds. Unload and blacklist it:
+
+  ```sh
+  sudo modprobe -r apple_mfi_fastcharge
+  printf 'blacklist apple_mfi_fastcharge\ninstall apple_mfi_fastcharge /bin/false\n' | sudo tee /etc/modprobe.d/disable-apple-mfi-fastcharge.conf
+  ```
+
+- **`gaster` hangs at `Stage: SETUP`, or the USB device resets during the large rootfs transfer, inside a VM.** QEMU's emulated xHCI does not handle checkm8's timing or sustained bulk transfers well; the guest may log `xhci_hcd ... WARN Set TR Deq Ptr cmd failed due to incorrect slot or ep state` and reset the device. Run the pwn and flashing steps on a host's native USB controller rather than through `usb-host` passthrough if possible.
 
 ## Credits
 

@@ -5,8 +5,9 @@ set -euo pipefail; cd "$(dirname "$0")/.."; . tools/ssh6.sh; P=/System/Library/L
 mk() { python3 -I - "$1" "$T/cur" "$T/$1" <<'PY'
 import plistlib, sys
 m, a, b = sys.argv[1:]; d = plistlib.load(open(a, "rb")); e = d["EnvironmentVariables"]; on = m == "on"
-e.update(CA_NO_ACCEL="0" if on else "1", CA_ENABLE_OGL="1" if on else "0"); e.pop("DYLD_INSERT_LIBRARIES", None); d["StandardErrorPath"] = "/private/var/mobile/Library/Logs/backboardd.err"
-if not on: e["DYLD_INSERT_LIBRARIES"] = "/usr/lib/libA5sTouch.dylib"   # with the GPU on, libSkeuSECompat brings the same touch fix
+# Keep the touch fix loaded at launch in both modes; GPU drawing alone did not keep touch alive after a lock.
+e.update(CA_NO_ACCEL="0" if on else "1", CA_ENABLE_OGL="1" if on else "0", DYLD_INSERT_LIBRARIES="/usr/lib/libA5sTouch.dylib")
+d["StandardErrorPath"] = "/private/var/mobile/Library/Logs/backboardd.err"
 plistlib.dump(d, open(b, "wb"))
 PY
 }

@@ -3,7 +3,7 @@
 
 port_rootfs_5s.py --stage DIR --ios10 DIR --owners owners.json
 --ios10 is the 5s's own iOS 10.2.1 system. Conservative first-boot setup: software rendering, no A9-only daemons."""
-import argparse, json, os, plistlib, shutil, stat
+import argparse, json, os, plistlib, shutil, stat, sys
 ap = argparse.ArgumentParser(); [ap.add_argument(x, required=True) for x in ("--stage", "--ios10", "--owners")]; a = ap.parse_args()
 own = json.load(open(a.owners)); S = lambda r: os.path.join(a.stage, r); T = lambda r: os.path.join(a.ios10, r); warn = []
 SB, MT, TUN = "System/Library/CoreServices/SpringBoard.app", "System/Library/Frameworks/MediaToolbox.framework", "Library/Audio/Tunings"
@@ -61,6 +61,9 @@ LDID = os.path.join(os.environ.get("THEOS", os.path.expanduser("~/theos")), "too
 put(WL, b, 0o755); ent = subprocess.run([LDID, "-e", T(WL)], capture_output=True, check=True).stdout
 open("work/device/wifi.ent", "wb").write(ent); subprocess.run([LDID, "-Swork/device/wifi.ent", S(WL)], check=True)
 p = f"{LD}/com.apple.wifiFirmwareLoader.plist"; d = plistlib.load(open(S(p), "rb")); d.update(ProgramArguments=["/" + WL], ThrottleInterval=10); put(p, plistlib.dumps(d))
+# On a fresh data partition configd can leave en0 associated without starting DHCP; retry it at boot.
+put("usr/libexec/a5s_wifi_dhcp.sh", open("device/a5s_wifi_dhcp.sh", "rb").read(), 0o755)
+put(f"{LD}/com.a5s.wifi-dhcp.plist", open("device/com.a5s.wifi-dhcp.plist", "rb").read())
 # Bluetooth: BCM43342A1 "Chardonnay" firmware out of iOS 10's BlueTool; script names are the device tree's product-id (N51AP).
 bt = open(T("usr/sbin/BlueTool"), "rb").read(); BD, ID = "private/etc/bluetool", "dcd1fcb1ee141995ffe4c593b7fdce9a30b5ab01"
 HCD = (("2393_Chardonnay_OS_MUR", 0xf082a, 68645, "55afbd4d5e42525b"), ("2394_Chardonnay_OS_TDK", 0x101450, 68642, "3124cbd3d66d4918"), ("2395_Chardonnay_OS_USI", 0x112073, 68642, "093f3ad67b1c2dc7"))
@@ -78,7 +81,9 @@ for t in ("gpu", "camera", "video"):   # video: the A7's own H.264/MPEG-4 decode
         for n in fs: f = os.path.join(r, n); put(os.path.relpath(f, f"work/device/{t}"), open(f, "rb").read(), 0o644 if n.endswith((".plist", ".bin")) else 0o755)
 print("camera: 5s ISP firmware, sensor files and plugin")
 put(f"{LD}/com.a5s.glcd.plist", open("device/com.a5s.glcd.plist", "rb").read())
-p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="0", CA_ENABLE_OGL="1"); put(p, plistlib.dumps(d)); print("backboardd: draws with the GPU")
+# Load the touch fix at launch in both rendering modes. With the GPU screen on, libSkeuSECompat's copy
+# is loaded with the renderer, which can be too late for the driver's DisablePowerForUILock query.
+p = f"{LD}/com.apple.backboardd.plist"; d = plistlib.load(open(S(p), "rb")); d["EnvironmentVariables"].update(CA_NO_ACCEL="0", CA_ENABLE_OGL="1", DYLD_INSERT_LIBRARIES="/usr/lib/libA5sTouch.dylib"); put(p, plistlib.dumps(d)); print("backboardd: draws with the GPU, with the touch fix loaded at launch")
 # Installing IPAs over USB: installd accepts your own apps, lockbot can start more than one USB service (device/a5s_install.c, a5s_lockbot.c).
 for job, lib in (("com.apple.mobile.installd", "libA5sInstall"), ("com.apple.mobile.lockbot", "libA5sLockbot")):
     put(f"usr/lib/{lib}.dylib", open(f"work/device/{lib}.dylib", "rb").read(), 0o755); p = f"{LD}/{job}.plist"; d = plistlib.load(open(S(p), "rb"))
