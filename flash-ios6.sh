@@ -7,6 +7,12 @@ trap 'echo "FAILED at line $LINENO: $BASH_COMMAND" | cut -c1-200; echo "Stop her
 P=$(cd "$(dirname "$0")" && pwd); cd "$P"; . tools/ssh.sh; IMG=$P/work/rootfs/image; W=$P/work/flash/gpt; mkdir -p "$W"
 GPT() { python3 -I third_party/Skeuse/tools/skeuse_gpt.py "$@"; }
 YES=
+for arg in "$@"; do
+  case "$arg" in
+    --yes) YES=--yes;;
+    *) echo "usage: $0 [--yes]" >&2; exit 2;;
+  esac
+done
 for t in root.tar data.tar manifest.txt; do [ -s "$IMG/$t" ] || { echo "missing $IMG/$t: run build-rootfs.sh"; exit 1; }; done
 [ -s work/flash/CHECK_OK ] || { echo "storage check not accepted yet (./boot-ssh.sh check, ./disk-check.sh)"; exit 1; }
 echo "verifying the image"; while read -r f _ _ h; do [ "$(sha256sum "$IMG/$f" | cut -d' ' -f1)" = "${h#sha256=}" ] || { echo "$f is damaged"; exit 1; }; done < "$IMG/manifest.txt"
@@ -48,7 +54,10 @@ stock|dualboot|replaced)
   R /sbin/reboot || true
   exit 0;;
 clean)
-  read -r -p "Layout is ready. This formats both partitions and writes iOS 6. Type ERASE to continue: " ans; [ "$ans" = ERASE ] || { echo "cancelled"; exit 1; };;
+  if [ "$YES" != "--yes" ]; then
+    read -r -p "Layout is ready. This formats both partitions and writes iOS 6. Type ERASE to continue: " ans; [ "$ans" = ERASE ] || { echo "cancelled"; exit 1; }
+  fi
+  ;;
 *) echo "unknown GPT layout; refusing"; exit 1;;
 esac
 
